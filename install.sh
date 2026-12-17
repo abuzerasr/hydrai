@@ -24,7 +24,7 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required (d
 
 port_busy() {
   if command -v ss >/dev/null 2>&1; then ss -ltn 2>/dev/null | grep -q ":$1 "
-  elif command -v lsof >/dev/null 2>&1; then lsof -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | grep -q ":$1 "
   else return 1; fi
 }
 rand_b64() { head -c "$1" /dev/urandom | base64 | tr -d '\n'; }
@@ -138,7 +138,9 @@ if [ -f .env ]; then
   say "Keeping existing .env"
   PORT=$(sed -n 's/^HYDRAI_PORT=//p' .env); PORT=${PORT:-7733}
 else
-  while port_busy "$PORT"; do PORT=$((PORT + 1)); done
+  # Look a little further only: some lsof (BusyBox) ignore their options.
+  tries=0
+  while port_busy "$PORT" && [ $tries -lt 50 ]; do PORT=$((PORT + 1)); tries=$((tries + 1)); done
   cat > .env <<EOF
 HYDRAI_SECRET_KEY=$(rand_b64 32)
 HYDRAI_ADMIN_TOKEN=$(rand_hex 32)
