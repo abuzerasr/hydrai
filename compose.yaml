@@ -1,0 +1,141 @@
+# Hydrai: app + Postgres + Valkey. Only the app port is published;
+# the databases stay on an internal network with no ports open.
+#   cp .env.example .env   # or run install.sh, which fills in fresh secrets
+#   docker compose up -d
+
+services:
+  hydrai:
+    image: ${HYDRAI_IMAGE:-ghcr.io/abuzerasr/hydrai}:${HYDRAI_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HYDRAI_DATABASE_URL: postgres://hydrai:${POSTGRES_PASSWORD}@postgres:5432/hydrai
+      HYDRAI_VALKEY_URL: redis://valkey:6379
+      HYDRAI_PORT: "7733" # inside the container; HYDRAI_PORT in .env only picks the published port
+      HYDRAI_RUNNER_URL: http://runner:7734 # "Found on this server" looks for subscriptions here
+      HYDRAI_HELPER_URL: http://docker-helper:7735 # connects agents running in Docker (if turned on)
+    extra_hosts: ["host.docker.internal:host-gateway"] # lets it find Ollama / LM Studio on this machine
+    ports:
+      - "${HYDRAI_PUBLISH_ADDR:-127.0.0.1}:${HYDRAI_PORT:-7733}:7733" # this machine only, unless .env says otherwise
+      # The front door for cloud AI apps (Apps in the dashboard): its own few addresses, shut until you
+      # give it a public address. Point your HTTPS proxy or tunnel here, never at 7733.
+      - "${HYDRAI_DOOR_PUBLISH_ADDR:-127.0.0.1}:${HYDRAI_DOOR_PORT:-7744}:7744"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    volumes:
+      - files:/files # pictures and other files on their way between agents; each is deleted after a day
+    networks: [internal, public]
+    mem_limit: 384m
+
+  # Optional: your Claude / ChatGPT / Gemini subscriptions as models.
+  # install.sh turns it on when you answer yes (COMPOSE_PROFILES=subscriptions
+  # in .env). The dashboard then lists each CLI under "Found on this server"
+  # with the one command it needs to sign in, and adds it in one tap.
+  runner:
+    profiles: [subscriptions]
+    image: ${HYDRAI_IMAGE:-ghcr.io/abuzerasr/hydrai}-runner:${HYDRAI_VERSION:-latest}
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    environment:
+      HYDRAI_RUNNER_TOKEN: ${HYDRAI_RUNNER_TOKEN:-} # the runner refuses to start without one
+      HYDRAI_RUNNER_MAX: ${HYDRAI_RUNNER_MAX:-2}
+      HYDRAI_DRAFTS_PER_DAY: ${HYDRAI_DRAFTS_PER_DAY:-5} # new changes agents may prepare in 24 hours
+    volumes:
+      - runner-home:/home/node # CLI sign-ins live here
+      # Your projects, for agents that answer questions about code (hydrai__code_* tools): a folder with one
+      # git clone per project. Read-only, and only what was committed is ever shown.
+      - ${HYDRAI_PROJECTS:-projects}:/projects:ro
+      - ${HYDRAI_DRAFTS:-drafts}:/drafts # changes that agents prepared, apart from your projects
+    networks: [internal, public] # no published port; only Hydrai can reach it
+    mem_limit: 1g
+
+  # Optional: the Projects page. Agents read your projects and prepare changes; nothing goes live before your yes.
+  # This part keeps the copies and talks to your git host. It runs nothing from a project: tests run in a closed,
+  # throwaway container that the docker-helper makes (so turn on the docker profile too).
+  # install.sh turns both on when you answer yes (COMPOSE_PROFILES=projects,docker in .env).
+  projects:
+    profiles: [projects]
+    image: ${HYDRAI_IMAGE:-ghcr.io/abuzerasr/hydrai}-runner:${HYDRAI_VERSION:-latest}
+    build:
+      context: .
+      target: runner
+    command: ["projects"]
+    restart: unless-stopped
+    environment:
+      HYDRAI_PROJECTS_TOKEN: ${HYDRAI_PROJECTS_TOKEN:-} # it refuses to start without one
+      HYDRAI_DRAFTS_PER_DAY: ${HYDRAI_DRAFTS_PER_DAY:-5}
+    volumes:
+      - projects:/projects
+      - drafts:/drafts
+    networks: [internal, public] # no published port; only Hydrai can reach it
+    mem_limit: 512m
+
+  # Optional: connect agents that run in Docker on this machine from the
+  # dashboard (Agents > Connect an agent). install.sh turns it on unless you
+  # say no (COMPOSE_PROFILES=docker in .env). It is the only part that sees
+  # the Docker socket, and it only lists containers, puts Hydrai on an agent's
+  # network, adds Hydrai to a nanobot's settings and restarts the agent you
+  # picked. It also makes the closed boxes that changes to your projects are
+  # tested in. Hydrai's own containers are never touched.
+  docker-helper:
+    profiles: [docker]
+    image: ${HYDRAI_IMAGE:-ghcr.io/abuzerasr/hydrai}:${HYDRAI_VERSION:-latest}
+    command: ["docker-helper"]
+    restart: unless-stopped
+    user: "0:0" # the Docker socket belongs to root
+    environment:
+      HYDRAI_HELPER_TOKEN: ${HYDRAI_HELPER_TOKEN:-} # it refuses to start without one
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - helper-data:/data # networks it joined, to join again after a restart
+    healthcheck:
+      disable: true
+    networks: [internal] # no published port; only Hydrai can reach it
+    mem_limit: 256m
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hydrai
+      POSTGRES_DB: hydrai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydrai -d hydrai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+    mem_limit: 512m
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+    mem_limit: 96m
+
+networks:
+  internal:
+    internal: true
+  public: {}
+
+volumes:
+  postgres-data:
+  files:
+  runner-home:
+  projects:
+  drafts:
+  helper-data:

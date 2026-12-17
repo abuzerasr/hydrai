@@ -1,0 +1,48 @@
+[package]
+name = "hydrai"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Many heads. One mind. A light, self-hosted hub for every AI, tool and agent."
+repository = "https://github.com/abuzerasr/hydrai"
+rust-version = "1.80"
+
+[dependencies]
+anyhow = "1"
+async-stream = "0.3"
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+hex = "0.4"
+ed25519-dalek = "2"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+aes-gcm = "0.10"
+rand = "0.8"
+redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
+rust-embed = { version = "8", features = ["mime-guess"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+subtle = "2"
+thiserror = "2"
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "net", "process", "io-util", "sync"] }
+tower-http = { version = "0.6", features = ["limit", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
