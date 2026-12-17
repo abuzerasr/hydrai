@@ -1,0 +1,27 @@
+name: Something is broken
+description: Hydrai does something wrong or stops working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Output of `docker compose logs hydrai --tail 50`. Remove keys and tokens first."
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom of the dashboard, or the image tag you run.
+  - type: input
+    id: apps
+    attributes:
+      label: Apps and agents involved
+      placeholder: Claude, ChatGPT, Claude Code, a Telegram agent…

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or setup help
+    url: https://github.com/abuzerasr/hydrai/discussions
+    about: Ask in Discussions.
+  - name: Security problem
+    url: https://github.com/abuzerasr/hydrai/security/advisories/new
+    about: Report it privately, please.
